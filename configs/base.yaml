@@ -21,6 +21,7 @@ data:
   universe: VN30
   # file lịch sử thành phần VN30 theo kỳ review (point-in-time, tránh survivorship bias)
   membership_file: data/external/vn30_membership.csv
+  listing_overrides_file: data/external/listing_overrides.csv # null = không dùng
   benchmark: VN30
   min_history_days: 250
 
