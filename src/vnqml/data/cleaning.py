@@ -2,8 +2,41 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
+
+
+def load_listing_overrides(path: str | Path | None) -> pd.Series | None:
+    """Đọc ngày bắt đầu lịch sử hợp lệ cho các mã bị dùng lại."""
+    if path is None:
+        return None
+
+    # File sửa tay: chấp nhận "VHM, 2018-05-17" (dấu cách sau dấu phẩy).
+    overrides = pd.read_csv(path, comment="#", skipinitialspace=True)
+    if "ticker" not in overrides or "start_date" not in overrides:
+        raise ValueError("listing overrides phải có các cột 'ticker' và 'start_date'")
+
+    duplicate_tickers = overrides.loc[
+        overrides["ticker"].duplicated(keep=False), "ticker"
+    ].drop_duplicates()
+    if not duplicate_tickers.empty:
+        tickers = duplicate_tickers.astype(str).str.cat(sep=", ")
+        raise ValueError(f"ticker trùng trong listing overrides: {tickers}")
+
+    start_dates = pd.to_datetime(overrides["start_date"], errors="coerce")
+    invalid_dates = start_dates.isna()
+    if invalid_dates.any():
+        tickers = overrides.loc[invalid_dates, "ticker"].astype(str).str.cat(sep=", ")
+        raise ValueError(f"start_date không hợp lệ trong listing overrides: {tickers}")
+
+    result = pd.Series(
+        start_dates.to_numpy(),
+        index=pd.Index(overrides["ticker"], name="ticker"),
+        name="start_date",
+    )
+    return result
 
 
 def basic_clean(panel: pd.DataFrame) -> pd.DataFrame:
@@ -67,15 +100,18 @@ def trading_calendar(index_prices: pd.DataFrame, symbol: str = "VNINDEX") -> pd.
 
 
 def clean_vci_prices(
-    panel: pd.DataFrame, calendar: pd.DatetimeIndex
+    panel: pd.DataFrame,
+    calendar: pd.DatetimeIndex,
+    listing_start: pd.Series | None = None,
 ) -> tuple[pd.DataFrame, dict[str, int]]:
     """Làm sạch panel giá VCI theo lịch giao dịch và gắn cờ phiên không thể giao dịch.
 
-    Thứ tự xử lý: (1) bỏ ngày ngoài lịch; (2) giữ dòng trùng cuối cùng rồi bỏ close
-    thiếu hoặc không dương; (3–4) đánh dấu OHLC sai và phiên fill trước khi đặt open,
-    high, low sai thành NaN; (5) bỏ dữ liệu trước phiên giao dịch đầu tiên của từng mã;
-    (6) tính cờ tradable. Không cắt phần đuôi lịch sử vì tại thời điểm hiện tại ta
-    không thể biết mã sẽ bị hủy niêm yết trong tương lai.
+    Thứ tự xử lý: (1) bỏ ngày ngoài lịch; (1b) áp dụng ngày bắt đầu thủ công cho mã
+    bị dùng lại để tránh nối lịch sử của hai công ty khác nhau; (2) giữ dòng trùng cuối
+    cùng rồi bỏ close thiếu hoặc không dương; (3–4) đánh dấu OHLC sai và phiên fill
+    trước khi đặt open, high, low sai thành NaN; (5) bỏ dữ liệu trước phiên giao dịch
+    đầu tiên của từng mã; (6) tính cờ tradable. Không cắt phần đuôi lịch sử vì tại
+    thời điểm hiện tại ta không thể biết mã sẽ bị hủy niêm yết trong tương lai.
     """
     out = panel.copy()
     rows_in = len(out)
@@ -85,6 +121,16 @@ def clean_vci_prices(
     in_calendar = dates.isin(calendar_dates)
     dropped_not_in_calendar = int((~in_calendar).sum())
     out = out.iloc[in_calendar].copy()
+
+    if listing_start is None:
+        dropped_listing_override = 0
+    else:
+        tickers = out.index.get_level_values("ticker")
+        start = pd.Series(tickers, index=out.index).map(listing_start)
+        start_dates = pd.DatetimeIndex(start).as_unit("ns")
+        keep_after_override = start_dates.isna() | (dates[in_calendar] >= start_dates)
+        dropped_listing_override = int((~keep_after_override).sum())
+        out = out.iloc[keep_after_override].copy()
 
     duplicate = out.index.duplicated(keep="last")
     dropped_duplicate = int(duplicate.sum())
@@ -134,6 +180,7 @@ def clean_vci_prices(
     stats = {
         "rows_in": int(rows_in),
         "dropped_not_in_calendar": dropped_not_in_calendar,
+        "dropped_listing_override": dropped_listing_override,
         "dropped_duplicate": dropped_duplicate,
         "dropped_bad_close": dropped_bad_close,
         "flagged_bad_ohlc": flagged_bad_ohlc,

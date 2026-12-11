@@ -16,6 +16,7 @@ from vnqml.data.cleaning import (
     basic_clean,
     clean_vci_prices,
     flag_price_limits,
+    load_listing_overrides,
     trading_calendar,
 )
 from vnqml.data.loaders import to_panel
@@ -35,7 +36,8 @@ log.info("Dùng snapshot dữ liệu: %s", snap_name)
 p = to_panel(store.read_prices(raw, snap_name))
 if source == "vci":
     cal = trading_calendar(store.read_dataset(raw, "index", snap_name))
-    p, stats = clean_vci_prices(p, cal)
+    listing_start = load_listing_overrides(cfg["data"].get("listing_overrides_file"))
+    p, stats = clean_vci_prices(p, cal, listing_start=listing_start)
     for key, value in stats.items():
         log.info("%s: %s", key, f"{value:,}")
 

@@ -2,7 +2,12 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from vnqml.data.cleaning import add_returns, clean_vci_prices, trading_calendar
+from vnqml.data.cleaning import (
+    add_returns,
+    clean_vci_prices,
+    load_listing_overrides,
+    trading_calendar,
+)
 
 
 def _panel(rows, date_unit="ns"):
@@ -283,3 +288,130 @@ def test_returns_bridge_over_dropped_zero_close_without_infinity():
     ret = result.loc[(dates[2], "AAA"), "ret"]
     assert np.isfinite(ret)
     assert ret == pytest.approx(11 / 10 - 1)
+
+
+def test_listing_override_drops_only_rows_before_ticker_start_and_counts_them():
+    dates = pd.date_range("2025-01-01", periods=4)
+    panel = _panel(
+        [
+            *[_row(date, ticker="VHM") for date in dates],
+            *[_row(date, ticker="AAA") for date in dates],
+        ]
+    )
+    listing_start = pd.Series([dates[2]], index=pd.Index(["VHM"], name="ticker"), name="start_date")
+
+    result, stats = clean_vci_prices(panel, pd.DatetimeIndex(dates), listing_start)
+
+    assert result.loc[pd.IndexSlice[:, "VHM"], :].index.get_level_values("date").tolist() == list(
+        dates[2:]
+    )
+    assert result.loc[pd.IndexSlice[:, "AAA"], :].index.get_level_values("date").tolist() == list(
+        dates
+    )
+    assert stats["dropped_listing_override"] == 2
+    assert (
+        stats["rows_in"]
+        - stats["dropped_not_in_calendar"]
+        - stats["dropped_listing_override"]
+        - stats["dropped_duplicate"]
+        - stats["dropped_bad_close"]
+        - stats["dropped_pre_listing"]
+        == stats["rows_out"]
+    )
+
+
+def test_returns_restart_at_listing_override_start():
+    dates = pd.date_range("2025-02-01", periods=4)
+    panel = _panel(
+        [
+            _row(date, ticker="VHM", open_=10 + i, high=11 + i, low=9 + i, close=10 + i)
+            for i, date in enumerate(dates)
+        ]
+    )
+    listing_start = pd.Series([dates[2]], index=pd.Index(["VHM"], name="ticker"), name="start_date")
+
+    cleaned, _ = clean_vci_prices(panel, pd.DatetimeIndex(dates), listing_start)
+    result = add_returns(cleaned)
+
+    assert pd.isna(result.loc[(dates[2], "VHM"), "ret"])
+    assert result.loc[(dates[3], "VHM"), "ret"] == pytest.approx(13 / 12 - 1)
+
+
+def test_listing_override_for_ticker_absent_from_panel_is_ignored():
+    dates = pd.date_range("2025-03-01", periods=2)
+    panel = _panel([_row(date, ticker="AAA") for date in dates])
+    listing_start = pd.Series([dates[1]], index=pd.Index(["VHM"], name="ticker"), name="start_date")
+
+    result, stats = clean_vci_prices(panel, pd.DatetimeIndex(dates), listing_start)
+
+    assert len(result) == len(panel)
+    assert stats["dropped_listing_override"] == 0
+
+
+def test_listing_start_none_matches_omitted_argument():
+    dates = pd.date_range("2025-04-01", periods=3)
+    panel = _panel([_row(date) for date in dates])
+
+    without_argument, stats_without_argument = clean_vci_prices(panel, pd.DatetimeIndex(dates))
+    with_none, stats_with_none = clean_vci_prices(panel, pd.DatetimeIndex(dates), None)
+
+    pd.testing.assert_frame_equal(with_none, without_argument)
+    assert stats_with_none == stats_without_argument
+    assert stats_with_none["dropped_listing_override"] == 0
+
+
+def test_listing_override_compares_microsecond_dates_to_nanosecond_start():
+    dates = pd.date_range("2025-05-01", periods=3).as_unit("us")
+    panel = _panel([_row(date) for date in dates], date_unit="us")
+    listing_start = pd.Series(
+        [dates[1].as_unit("ns")],
+        index=pd.Index(["AAA"], name="ticker"),
+        name="start_date",
+    )
+
+    result, stats = clean_vci_prices(panel, pd.DatetimeIndex(dates).as_unit("ns"), listing_start)
+
+    assert result.index.get_level_values("date").tolist() == list(dates[1:])
+    assert stats["dropped_listing_override"] == 1
+
+
+def test_load_listing_overrides_reads_comments_and_validates_input(tmp_path):
+    path = tmp_path / "listing_overrides.csv"
+    path.write_text(
+        '# manual listing dates\nticker,start_date,note\nVHM,2018-05-17,"Vinhomes"\n',
+        encoding="utf-8",
+    )
+
+    result = load_listing_overrides(path)
+
+    expected = pd.Series(
+        [pd.Timestamp("2018-05-17")],
+        index=pd.Index(["VHM"], name="ticker"),
+        name="start_date",
+    )
+    pd.testing.assert_series_equal(result, expected)
+    assert load_listing_overrides(None) is None
+
+    spaced_path = tmp_path / "spaced.csv"
+    spaced_path.write_text(
+        "ticker, start_date, note\nVHM, 2018-05-17, Vinhomes\n", encoding="utf-8"
+    )
+    pd.testing.assert_series_equal(load_listing_overrides(spaced_path), expected)
+
+    duplicate_path = tmp_path / "duplicate.csv"
+    duplicate_path.write_text(
+        "ticker,start_date,note\nVHM,2018-05-17,first\nVHM,2018-05-18,second\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="VHM"):
+        load_listing_overrides(duplicate_path)
+
+    invalid_date_path = tmp_path / "invalid_date.csv"
+    invalid_date_path.write_text(
+        "ticker,start_date,note\nVHM,not-a-date,invalid\n", encoding="utf-8"
+    )
+    with pytest.raises(ValueError, match="VHM"):
+        load_listing_overrides(invalid_date_path)
+
+    with pytest.raises(FileNotFoundError):
+        load_listing_overrides(tmp_path / "missing.csv")
