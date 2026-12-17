@@ -1,4 +1,4 @@
-.PHONY: install data check-data snapshot freeze features train backtest report test lint app thesis all
+.PHONY: install data check-data snapshot freeze features train backtest report eda test lint app thesis all
 
 CFG ?= configs/base.yaml
 
@@ -31,6 +31,9 @@ backtest:    ## backtest long-only có ràng buộc biên độ, T+2, phí
 
 report:      ## bảng/hình cho luận văn → reports/ và thesis/
 	python scripts/06_make_report.py --config $(CFG)
+
+eda:         ## bảng/hình EDA cho dữ liệu VN30 → reports/
+	python scripts/eda_report.py --config $(CFG)
 
 all: data features train backtest report
 
