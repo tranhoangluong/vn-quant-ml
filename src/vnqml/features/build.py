@@ -17,9 +17,12 @@ GROUPS = {
 
 
 def build_features(panel: pd.DataFrame, cfg: dict) -> pd.DataFrame:
+    """Tính feature chuỗi thời gian trên toàn panel, trả về các mã trong rổ tại ngày đó."""
     fc = cfg["features"]
     parts = [GROUPS[g](panel, fc["windows"]) for g in fc["groups"]]
     X = pd.concat(parts, axis=1)
+    if "in_universe" in panel:
+        X = X.loc[panel["in_universe"].fillna(False).astype(bool)]
     if fc.get("cross_sectional_rank", True):
         X = cs_rank(X)
     return X

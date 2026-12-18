@@ -25,8 +25,16 @@ def _shift_days(dates: pd.DatetimeIndex, d: pd.Timestamp, n: int) -> pd.Timestam
 
 def walk_forward(dates: pd.DatetimeIndex, cfg: dict) -> list[Fold]:
     sc = cfg["split"]
-    dates = pd.DatetimeIndex(sorted(set(dates)))
+    lc = cfg["label"]
     emb = sc["embargo_days"]
+    horizon = lc["horizon"]
+    min_embargo = horizon + 1
+    if lc.get("entry", "next_close") == "next_close" and emb < min_embargo:
+        raise ValueError(
+            f"embargo_days={emb} phải >= horizon + 1={min_embargo} "
+            f"khi entry='next_close' (horizon={horizon})."
+        )
+    dates = pd.DatetimeIndex(sorted(set(dates)))
     test_start = pd.Timestamp(sc["test_start"])
     folds, k = [], 0
     while True:

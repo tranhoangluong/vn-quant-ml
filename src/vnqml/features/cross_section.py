@@ -1,10 +1,13 @@
-"""Chuẩn hoá theo tiết diện (mỗi ngày): rank về [-0.5, 0.5] hoặc z-score."""
+"""Chuẩn hoá theo tiết diện (mỗi ngày): rank tâm 0 hoặc z-score."""
 
 import pandas as pd
 
 
 def cs_rank(df: pd.DataFrame) -> pd.DataFrame:
-    return df.groupby(level="date").rank(pct=True) - 0.5
+    g = df.groupby(level="date")
+    ranks = g.rank()
+    counts = g.transform("count")
+    return (ranks - (counts + 1) / 2) / counts
 
 
 def cs_zscore(df: pd.DataFrame) -> pd.DataFrame:
