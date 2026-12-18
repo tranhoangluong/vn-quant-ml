@@ -20,6 +20,8 @@ def forward_return(panel: pd.DataFrame, horizon: int, entry: str = "next_close")
 def make_label(panel: pd.DataFrame, cfg: dict) -> pd.Series:
     lc = cfg["label"]
     y = forward_return(panel, lc["horizon"], lc.get("entry", "next_close"))
+    if "in_universe" in panel:
+        y = y.loc[panel["in_universe"].fillna(False).astype(bool)]
     if lc["type"] == "excess_return":
         y = y - y.groupby(level="date").transform("mean")
     elif lc["type"] == "rank":
