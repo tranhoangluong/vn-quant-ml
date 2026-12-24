@@ -14,3 +14,7 @@ class BaseModel(ABC):
 
     @abstractmethod
     def predict(self, X: pd.DataFrame) -> np.ndarray: ...
+
+    def feature_importance(self) -> pd.Series | None:
+        """Mức đóng góp của từng feature sau khi fit; None nếu mô hình không có khái niệm này."""
+        return None

@@ -1,4 +1,4 @@
-.PHONY: install data check-data snapshot freeze features train backtest report eda test lint app thesis all
+.PHONY: install data check-data snapshot freeze features train compare backtest report eda test lint app thesis all
 
 CFG ?= configs/base.yaml
 
@@ -25,6 +25,9 @@ features:    ## tạo feature + nhãn → data/processed/panel.parquet
 
 train:       ## walk-forward LightGBM + conformal → experiments/<run_id>/
 	python scripts/04_train_walkforward.py --config $(CFG)
+
+compare:     ## so sánh IC của run mới nhất mỗi config (E00, E00b, E01) → reports/
+	python scripts/compare_forecasts.py --config $(CFG)
 
 backtest:    ## backtest long-only có ràng buộc biên độ, T+2, phí
 	python scripts/05_backtest.py --config $(CFG)

@@ -13,17 +13,62 @@ def ic_series(pred: pd.Series, y: pd.Series, method: str = "spearman") -> pd.Ser
     return df.groupby(level="date").apply(lambda g: g["p"].corr(g["y"], method=method))
 
 
-def ic_summary(ic: pd.Series, horizon: int = 5, lags: int | None = None) -> dict:
-    """Tóm tắt IC; `icir` chưa hiệu chỉnh cho chồng lấn của nhãn."""
+def ic_summary(
+    ic: pd.Series, horizon: int = 5, lags: int | None = None, long_lags: int | None = None
+) -> dict:
+    """Tóm tắt IC theo ngày.
+
+    - `icir`: chưa hiệu chỉnh cho chồng lấn của nhãn, chỉ để tham khảo.
+    - `ic_tstat_nw`: Newey-West với `lags` (mặc định `horizon - 1`, mức tối thiểu cho nhãn
+      chồng lấn `horizon` phiên).
+    - `ic_tstat_nw_long`: Newey-West với `long_lags` (vd 21), kiểm tra độ vững khi IC còn tự
+      tương quan sau `horizon` phiên; chỉ có khi truyền `long_lags`.
+    - `ic_tstat_nonoverlap`: t-stat thường trên mẫu lấy mỗi `horizon` ngày.
+    """
     clean = ic.dropna()
     nw_lags = horizon - 1 if lags is None else lags
-    return {
+    out = {
         "ic_mean": clean.mean(),
         "ic_std": clean.std(),
         "icir": clean.mean() / clean.std() * np.sqrt(TRADING_DAYS / 5),
         "ic_tstat_nw": ic_tstat_nw(clean, lags=nw_lags),
-        "ic_hit_rate": (clean > 0).mean(),
-        "n_days": int(clean.count()),
+    }
+    if long_lags is not None:
+        out["ic_tstat_nw_long"] = ic_tstat_nw(clean, lags=long_lags)
+    out["ic_tstat_nonoverlap"] = ic_tstat_nonoverlap(clean, step=horizon)
+    out["ic_hit_rate"] = (clean > 0).mean()
+    out["n_days"] = int(clean.count())
+    return out
+
+
+def ic_tstat_nonoverlap(ic: pd.Series, step: int, offset: int = 0) -> float:
+    """T-stat thường trên mẫu không chồng lấn: lấy IC mỗi `step` ngày, bắt đầu từ `offset`.
+
+    Với nhãn `step` phiên, các ngày cách nhau `step` không dùng chung lợi suất tương lai.
+    Kết quả phụ thuộc `offset`; dùng như một kiểm tra độ vững, không thay Newey-West.
+    """
+    if step < 1:
+        raise ValueError("step phải là số nguyên dương")
+    if not 0 <= offset < step:
+        raise ValueError("offset phải nằm trong [0, step)")
+    values = pd.Series(ic, dtype=float).dropna().iloc[offset::step]
+    n = len(values)
+    if n < 2 or values.std(ddof=1) == 0:
+        return float("nan")
+    return float(values.mean() / (values.std(ddof=1) / np.sqrt(n)))
+
+
+def ic_difference(ic_a: pd.Series, ic_b: pd.Series, lags: int) -> dict:
+    """So sánh IC của hai mô hình trên các ngày chung: trung bình (a - b) và t-stat Newey-West.
+
+    Kiểm định ghép cặp theo ngày, cùng tinh thần Diebold-Mariano với "loss" là -IC.
+    """
+    both = pd.concat({"a": ic_a, "b": ic_b}, axis=1).dropna()
+    diff = both["a"] - both["b"]
+    return {
+        "ic_diff_mean": float(diff.mean()) if len(diff) else float("nan"),
+        "ic_diff_tstat_nw": ic_tstat_nw(diff, lags=lags),
+        "n_days_common": int(len(diff)),
     }
 
 
