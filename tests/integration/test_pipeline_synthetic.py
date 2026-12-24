@@ -7,7 +7,7 @@ from vnqml.labels.forward_returns import make_label
 
 
 def test_end_to_end(panel, cfg):
-    cfg["model"]["params"]["n_estimators"] = 50
+    cfg["model"]["params"]["lgbm"]["n_estimators"] = 50
     cfg["split"]["test_start"] = "2019-01-01"
     X, y = build_features(panel, cfg), make_label(panel, cfg)
     preds = run_walkforward(X, y, cfg, log=lambda *_: None)

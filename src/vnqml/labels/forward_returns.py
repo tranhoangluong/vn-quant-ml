@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import pandas as pd
 
+from ..features.cross_section import cs_rank
+
 
 def forward_return(panel: pd.DataFrame, horizon: int, entry: str = "next_close") -> pd.Series:
     g = panel.groupby(level="ticker")
@@ -25,5 +27,5 @@ def make_label(panel: pd.DataFrame, cfg: dict) -> pd.Series:
     if lc["type"] == "excess_return":
         y = y - y.groupby(level="date").transform("mean")
     elif lc["type"] == "rank":
-        y = y.groupby(level="date").rank(pct=True) - 0.5
+        y = cs_rank(y.to_frame())[y.name]
     return y.rename("y")
