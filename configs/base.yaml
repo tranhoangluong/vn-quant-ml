@@ -50,7 +50,7 @@ split:
   valid_months: 6
   test_months: 6
   step_months: 6
-  embargo_days: 10           # >= horizon, chống rò rỉ nhãn chồng lấn
+  embargo_days: 10           # >= horizon + 1 (entry next_close), chống rò rỉ nhãn chồng lấn
   test_start: "2019-01-01"
 
 model:
@@ -68,6 +68,10 @@ model:
       n_estimators: 2000
       early_stopping_rounds: 100
       verbose: -1
+      seed: 42               # cố định để tái lập (bagging, feature_fraction)
+      deterministic: true
+      force_col_wise: true
+      num_threads: 4         # deterministic chỉ đảm bảo khi số luồng cố định
     ridge:
       alpha: 1.0
     momentum_rule:
@@ -88,5 +92,6 @@ portfolio:
 
 evaluation:
   n_trials_for_dsr: null     # null = tự đếm số cấu hình đã thử
+  nw_lags_long: 21           # lag Newey-West dài để kiểm tra độ vững t-stat của IC
   pbo_partitions: 16
   bootstrap_samples: 1000

@@ -7,6 +7,8 @@ from .base import BaseModel
 
 
 class LGBMModel(BaseModel):
+    """LightGBM hồi quy; early stopping trên tập valid nếu có."""
+
     def __init__(self, **params):
         p = dict(params)
         self.n_estimators = p.pop("n_estimators", 1000)
@@ -27,8 +29,17 @@ class LGBMModel(BaseModel):
         )
         return self
 
+    @property
+    def best_iteration(self) -> int:
+        """Số cây được dùng khi dự báo: vòng tốt nhất theo early stopping, hoặc toàn bộ cây."""
+        if self.booster is None:
+            raise RuntimeError("Mô hình chưa được fit")
+        return int(self.booster.best_iteration or self.booster.num_trees())
+
     def predict(self, X: pd.DataFrame) -> np.ndarray:
         return self.booster.predict(X, num_iteration=self.booster.best_iteration or None)
 
     def feature_importance(self) -> pd.Series:
-        return pd.Series(self.booster.feature_importance("gain"), index=self.booster.feature_name())
+        """Tổng gain của mỗi feature, chỉ tính các cây tới `best_iteration`."""
+        gain = self.booster.feature_importance("gain", iteration=self.best_iteration)
+        return pd.Series(gain, index=self.booster.feature_name(), name="gain")
