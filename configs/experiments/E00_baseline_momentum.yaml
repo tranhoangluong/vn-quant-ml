@@ -2,6 +2,9 @@
 inherit: configs/base.yaml
 model:
   name: momentum_rule
+  params:
+    momentum_rule:
+      feature: mom_12_1
 uncertainty:
   method: none
 portfolio:

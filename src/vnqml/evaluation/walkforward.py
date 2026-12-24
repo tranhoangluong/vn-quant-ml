@@ -16,7 +16,9 @@ def run_walkforward(X: pd.DataFrame, y: pd.Series, cfg: dict, log=print) -> pd.D
     outs = []
     for f in folds:
         tr, va, te = (slice_dates(data, s) for s in (f.train, f.valid, f.test))
-        model = get_model(cfg["model"]["name"], cfg["model"].get("params"))
+        name = cfg["model"]["name"]
+        params = cfg["model"].get("params", {}).get(name, {})
+        model = get_model(name, params)
         model.fit(tr[feats], tr[y.name], va[feats], va[y.name])
         cal = get_calibrator(cfg["uncertainty"])
         cal.fit(va[y.name].to_numpy(), model.predict(va[feats]))

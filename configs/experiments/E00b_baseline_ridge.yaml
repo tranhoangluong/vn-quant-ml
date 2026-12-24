@@ -1,0 +1,11 @@
+# Baseline Ridge non-tuned trên toàn bộ feature.
+inherit: configs/base.yaml
+model:
+  name: ridge
+  params:
+    ridge:
+      alpha: 1.0
+uncertainty:
+  method: none
+portfolio:
+  sizing: equal

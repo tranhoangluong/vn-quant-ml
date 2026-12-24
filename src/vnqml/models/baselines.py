@@ -9,7 +9,7 @@ from .base import BaseModel
 
 
 class MomentumRule(BaseModel):
-    def __init__(self, feature: str = "mom_12_1", **_):
+    def __init__(self, feature: str = "mom_12_1"):
         self.feature = feature
 
     def fit(self, X, y, X_val=None, y_val=None):
@@ -20,7 +20,7 @@ class MomentumRule(BaseModel):
 
 
 class RidgeModel(BaseModel):
-    def __init__(self, alpha: float = 1.0, **_):
+    def __init__(self, alpha: float = 1.0):
         self.m = Ridge(alpha=alpha)
 
     def fit(self, X, y, X_val=None, y_val=None):
